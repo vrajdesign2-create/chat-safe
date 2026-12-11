@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChatSafe settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>ChatSafe</h1>
+      <p class="sub">Settings. Everything is stored on this device.</p>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </header>
+
+    <section aria-labelledby="h-guard">
+      <h2 id="h-guard">Send guard</h2>
+      <label class="row">
+        <span>Mode</span>
+        <select data-key="sendGuard">
+          <option value="inline">Ask before sending (Enter, then Enter again)</option>
+          <option value="swap">Swap keys (Enter = new line, Ctrl/Cmd+Enter sends)</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+      <label class="row">
+        <span>Confirm bar timeout (seconds)</span>
+        <input type="number" min="2" max="120" data-key="confirmTimeoutSec">
+      </label>
+      <label class="row check">
+        <input type="checkbox" data-key="confirmOnSendButton">
+        <span>Also confirm when clicking the Send button</span>
+      </label>
+      <label class="row check">
+        <input type="checkbox" data-key="smartConfirm">
+        <span>Only ask when the message looks unfinished</span>
+      </label>
+      <label class="row">
+        <span>Unfinished means shorter than (characters)</span>
+        <input type="number" min="1" max="2000" data-key="smartConfirmMinChars">
+      </label>
+    </section>
+
+    <section aria-labelledby="h-tldr">
+      <h2 id="h-tldr">TL;DR of replies</h2>
+      <label class="row">
+        <span>When to summarize</span>
+        <select data-key="tldrMode">
+          <option value="click">On click</option>
+          <option value="auto">Automatically for long replies</option>
+        </select>
+      </label>
+      <label class="row">
+        <span>Engine</span>
+        <select data-key="tldrEngine">
+          <option value="auto">Automatic</option>
+          <option value="chrome">Chrome on-device</option>
+          <option value="anthropic">Anthropic API</option>
+          <option value="extractive">Quick extract</option>
+        </select>
+      </label>
+      <label class="row">
+        <span>Format</span>
+        <select data-key="tldrFormat">
+          <option value="bullets">Bullet points (6 to 10)</option>
+          <option value="short">Paragraph (5 to 8 sentences)</option>
+        </select>
+      </label>
+      <label class="row">
+        <span>Show TL;DR for replies longer than (characters)</span>
+        <input type="number" min="0" max="100000" data-key="tldrMinChars">
+      </label>
+      <label class="row">
+        <span>Anthropic model</span>
+        <input type="text" data-key="anthropicModel" spellcheck="false">
+      </label>
+      <label class="row stack">
+        <span>Anthropic API key (optional, for higher quality summaries)</span>
+        <input type="password" id="api-key" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
+      </label>
+      <p class="note warn">
+        The key is stored unencrypted in this browser profile, on this computer. Anyone who can use
+        this profile can read it. Reply text is sent to Anthropic only when the engine is "Anthropic API",
+        or "Automatic" with a key saved here. With no key, nothing leaves your computer.
+      </p>
+      <div class="actions">
+        <button type="button" id="key-save">Save key</button>
+        <button type="button" id="key-test">Test key</button>
+        <button type="button" id="key-remove" class="danger">Remove key</button>
+      </div>
+      <p id="key-status" class="usage" aria-live="polite"></p>
+    </section>
+
+    <section aria-labelledby="h-retention">
+      <h2 id="h-retention">Retention</h2>
+      <label class="row">
+        <span>Delete text after (days, empty = keep forever)</span>
+        <input type="number" min="1" max="3650" data-key="textRetentionDays" data-nullable>
+      </label>
+      <label class="row">
+        <span>Keep attachments for (days)</span>
+        <input type="number" min="1" max="3650" data-key="attachmentRetentionDays">
+      </label>
+      <label class="row">
+        <span>Attachment storage cap (MB)</span>
+        <input type="number" min="10" max="100000" data-key="attachmentMaxMB">
+      </label>
+      <p class="note">Pinned items are never removed automatically.</p>
+      <p id="usage" class="usage">Loading storage usage...</p>
+      <p id="cleanup-log" class="usage" aria-live="polite"></p>
+      <div class="actions">
+        <button type="button" id="cleanup-now">Clean up now</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="h-privacy">
+      <h2 id="h-privacy">Privacy</h2>
+      <label class="row check">
+        <input type="checkbox" data-key="pauseSaving">
+        <span>Pause saving everywhere</span>
+      </label>
+      <label class="row stack">
+        <span>Do not save these conversations (one conversation id per line)</span>
+        <textarea rows="4" data-key="excludedConvIds" data-lines spellcheck="false"></textarea>
+      </label>
+      <p class="note">
+        ChatSafe is off in Incognito by default. To allow it, open chrome://extensions, choose Details
+        on ChatSafe, and turn on "Allow in Incognito". Data saved there is stored the same way, so
+        leave it off if you do not want private chats saved.
+      </p>
+      <div class="actions">
+        <button type="button" id="delete-all" class="danger">Delete all saved data</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="h-export">
+      <h2 id="h-export">Export and import</h2>
+      <label class="row check">
+        <input type="checkbox" id="export-files">
+        <span>Include attachment files (they are written as base64, so the file gets large)</span>
+      </label>
+      <p id="export-size" class="usage"></p>
+      <div class="actions">
+        <button type="button" id="export-btn">Export to a JSON file</button>
+      </div>
+      <label class="row stack">
+        <span>Import a ChatSafe export. It is merged with what you have: the newer copy of a message wins, and identical messages are not added twice.</span>
+        <input type="file" id="import-file" accept="application/json,.json">
+      </label>
+      <p id="import-status" class="usage" aria-live="polite"></p>
+    </section>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,147 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Claude</title>
+  <style>
+    body { font: 15px system-ui; margin: 0; background: #faf9f5; color: #222; }
+    #log { padding: 16px; }
+    fieldset { position: fixed; bottom: 50px; left: 20%; width: 60%; border: 1px solid #aaa; border-radius: 12px; background: #fff; padding: 6px; }
+    #c { min-height: 70px; padding: 8px; white-space: pre-wrap; outline: none; }
+    #chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { border: 1px solid #aaa; border-radius: 8px; padding: 2px 6px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h3 style="padding: 0 16px">Fake claude.ai (ChatSafe test harness)</h3>
+  <div id="log"></div>
+  <div id="thread" style="padding: 0 16px 220px"></div>
+  <fieldset id="box">
+    <div id="chips"></div>
+    <input type="file" id="fi" multiple hidden>
+    <div id="c" class="ProseMirror" contenteditable="true" role="textbox" data-testid="chat-input"><p><br class="ProseMirror-trailingBreak"></p></div>
+    <button id="send" aria-label="Send message">Send</button>
+  </fieldset>
+  <script src="/mock.js"></script>
+  <script>
+    // ---- replies, a fake on-device Summarizer and a recording fetch, for the phase 5 tests ----
+    window.__fetchCalls = [];
+    const realFetch = window.fetch.bind(window);
+    window.fetch = (url, init) => {
+      window.__fetchCalls.push({ url: String(url), headers: init && init.headers, body: init && init.body });
+      return window.__fetchStub ? window.__fetchStub(url, init) : realFetch(url, init);
+    };
+    const thread = document.getElementById('thread');
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    function newReply(streaming) {
+      const el = document.createElement('div');
+      el.className = 'font-claude-response';
+      el.setAttribute('data-is-streaming', String(streaming));
+      el.innerHTML = '<div class="standard-markdown"></div><div role="toolbar"><button>Copy</button><button>Retry</button></div>';
+      thread.append(el);
+      return el;
+    }
+    // Streams html parts into a new reply; shows a Stop button while it runs.
+    window.__reply = async (parts, delay = 250) => {
+      const el = newReply(true);
+      const stop = document.createElement('button');
+      stop.setAttribute('aria-label', 'Stop response'); stop.id = 'stop'; stop.textContent = 'Stop';
+      document.body.append(stop);
+      for (const p of parts) { el.querySelector('.standard-markdown').insertAdjacentHTML('beforeend', p); await sleep(delay); }
+      el.setAttribute('data-is-streaming', 'false');
+      stop.remove();
+      return el;
+    };
+    // A reply that is simply there, like one drawn from history on page load.
+    window.__static = (html) => { const el = newReply(false); el.querySelector('.standard-markdown').innerHTML = html; return el; };
+    window.__regenerate = (el, html) => { el.setAttribute('data-is-streaming', 'true'); el.querySelector('.standard-markdown').innerHTML = html; el.setAttribute('data-is-streaming', 'false'); };
+
+    window.__sumCalls = [];
+    window.__installSummarizer = (mode) => {
+      if (mode === 'absent') { delete window.Summarizer; return; }
+      let state = mode;
+      window.Summarizer = {
+        availability: async () => state,
+        create: async (opts) => {
+          window.__sumCalls.push({ create: { type: opts.type, format: opts.format, length: opts.length } });
+          if (state === 'downloadable') {
+            const m = new EventTarget();
+            if (opts.monitor) opts.monitor(m);
+            for (const f of [0.1, 0.42, 1]) { await sleep(700); const e = new Event('downloadprogress'); e.loaded = f; m.dispatchEvent(e); }
+            state = 'available';
+          }
+          return { inputQuota: 4000, destroy() {}, summarize: async (t) => { window.__sumCalls.push({ summarize: t.length }); return '- on-device: ' + t.replace(/\s+/g, ' ').slice(0, 40); } };
+        },
+      };
+    };
+  </script>
+  <script>
+    // Imitates claude.ai: Enter sends, the composer is cleared, and the first send of a new chat
+    // moves the URL from / to /chat/<id> with a new title.
+    const c = document.getElementById('c');
+    const text = () => c.innerText;
+    function reset() { c.innerHTML = '<p><br class="ProseMirror-trailingBreak"></p>'; }
+
+    // ---- attachments: switches let a test turn routes off to exercise the fallbacks ----
+    window.__routes = { paste: true, input: true, drop: true };
+    window.__chipTestId = 'file-thumbnail';
+    window.__accepted = [];            // files the fake page received, for assertions
+    const chips = document.getElementById('chips');
+    function addChip(name) {
+      const el = document.createElement('div');
+      el.className = 'chip';
+      if (window.__chipTestId) el.setAttribute('data-testid', window.__chipTestId);
+      el.setAttribute('aria-label', name);
+      el.append(name + ' ');
+      const x = document.createElement('button');
+      x.textContent = 'x';
+      x.className = 'rm';
+      x.addEventListener('click', () => el.remove());
+      el.append(x);
+      chips.append(el);
+    }
+    window.__addChip = addChip;
+    function accept(files) {
+      for (const f of files) { window.__accepted.push({ name: f.name, size: f.size }); addChip(f.name); }
+    }
+    c.addEventListener('paste', (e) => {
+      const files = e.clipboardData && e.clipboardData.files;
+      if (files && files.length && window.__routes.paste) { e.preventDefault(); accept(Array.from(files)); }
+    });
+    document.getElementById('box').addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (window.__routes.drop && e.dataTransfer.files.length) accept(Array.from(e.dataTransfer.files));
+    });
+    document.getElementById('box').addEventListener('dragover', (e) => e.preventDefault());
+    const fi = document.getElementById('fi');
+    fi.addEventListener('change', () => {
+      if (window.__routes.input) accept(Array.from(fi.files));
+      fi.value = ''; // like the real page, the input is cleared afterwards
+    });
+
+    const hasChips = () => chips.children.length > 0;
+    function send() {
+      if (!text().trim() && !hasChips()) return;
+      const d = document.createElement('div');
+      d.textContent = 'SENT: ' + JSON.stringify(text()) + ' files=' + JSON.stringify(Array.from(chips.children).map((x) => x.getAttribute('aria-label')));
+      document.getElementById('log').append(d);
+      reset();
+      chips.replaceChildren();
+      if (location.pathname === '/') {
+        history.pushState({}, '', '/chat/3f2a9c1e-1111-4222-8333-444455556666');
+        document.title = 'Planning trip - Claude';
+      }
+    }
+    // Like a real chat app: only a plain, non-IME Enter on a non-empty composer sends.
+    c.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (!text().trim() && !hasChips()) return;
+      e.preventDefault();
+      send();
+    });
+    document.getElementById('send').addEventListener('click', send);
+  </script>
+  <script src="/content.js"></script>
+</body>
+</html>
