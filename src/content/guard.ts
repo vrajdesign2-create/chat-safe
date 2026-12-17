@@ -106,6 +106,12 @@ class SendGuard {
       return;
     }
     if (e.key !== 'Enter' || !this.inComposer(e.target)) return;
+    // A pop-up list (the "/" skill or command picker) is open: Enter picks an item, so let the
+    // page handle it and do not treat it as a send.
+    if (adapter.isPagePopupOpen(this.composer)) {
+      if (this.visible) this.dismiss();
+      return;
+    }
 
     const text = this.readText();
     // If the text changed since the bar appeared, the bar is stale: start over.

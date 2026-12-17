@@ -63,6 +63,21 @@ export function findComposerBox(composer: HTMLElement): HTMLElement {
   return composer.closest<HTMLElement>('fieldset') ?? composer;
 }
 
+/**
+ * True when the page shows an open pop-up list for the composer, such as the "/" skill or command
+ * picker. Enter then belongs to that list (to pick an item), not to a send.
+ */
+export function isPagePopupOpen(composer: HTMLElement | null): boolean {
+  if (composer?.getAttribute('aria-expanded') === 'true') return true;
+  if (composer?.closest('[role="combobox"][aria-expanded="true"]')) return true;
+  const popups = document.querySelectorAll<HTMLElement>(
+    '[role="listbox"], [role="menu"], [role="option"]',
+  );
+  return Array.from(popups).some(
+    (el) => !el.closest('[data-chatsafe]') && el.getClientRects().length > 0,
+  );
+}
+
 export function findSendButton(): HTMLButtonElement | null {
   return firstMatch<HTMLButtonElement>('send button', SEND_BUTTON_SELECTORS);
 }
